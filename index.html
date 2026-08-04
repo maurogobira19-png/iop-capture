@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+<title>IOP-Video Capture</title>
+<style>
+  :root{
+    --bg:#0f141a; --panel:#182029; --panel2:#1e2732; --line:#2a3542; --txt:#e6edf3; --mut:#8b98a6;
+    --ok:#3fb950; --warn:#d29922; --bad:#f85149; --accent:#3b82f6;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);overflow-x:hidden;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;-webkit-text-size-adjust:100%}
+  .wrap{max-width:820px;margin:0 auto;padding:12px 12px 88px}
+  header{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  header h1{font-size:16px;margin:0;font-weight:700;flex:1}
+  header button{font-size:12px}
+  h2{font-size:14px;margin:16px 0 8px;color:var(--txt)}
+  h3{font-size:12px;margin:14px 0 6px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+  .mut{color:var(--mut);font-size:12px}
+  input,select,textarea{font-size:16px;padding:9px;border-radius:8px;border:1px solid var(--line);
+    background:var(--panel);color:var(--txt);font-family:inherit;min-width:0;width:100%}
+  .field{min-width:0}
+  button{font-size:15px;padding:10px;border-radius:8px;border:1px solid var(--line);
+    background:var(--panel2);color:var(--txt);font-family:inherit;cursor:pointer}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  button.ghost{background:transparent}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .grid{display:grid;gap:8px}
+  .g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr 1fr 1fr}.g4{grid-template-columns:repeat(4,1fr)}
+  .field{display:flex;flex-direction:column;gap:3px}
+  .field label{font-size:11px;color:var(--mut)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+  .rowline{display:flex;gap:8px;align-items:center}
+  .list-item{display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);
+    border-radius:10px;margin-bottom:8px;background:var(--panel)}
+  .list-item .meta{flex:1}.list-item .meta b{font-size:14px}.list-item .meta div{font-size:12px;color:var(--mut)}
+  .pill{font-size:11px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:3px 8px;white-space:nowrap}
+  .hidden{display:none}
+  /* camera */
+  .stage{position:relative;width:100%;aspect-ratio:3/4;max-height:60vh;background:#000;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+  video,canvas.overlay{position:absolute;inset:0;width:100%;height:100%}
+  video{object-fit:contain}
+  canvas.overlay{pointer-events:none}
+  .mirror{transform:scaleX(-1)}
+  .ring{position:absolute;inset:0;border:6px solid transparent;border-radius:12px;pointer-events:none;transition:border-color .15s}
+  .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+  .hud{position:absolute;left:0;right:0;top:0;padding:8px;display:flex;justify-content:space-between;
+    font-size:12px;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000}
+  .cue{position:absolute;left:0;right:0;bottom:0;padding:10px;text-align:center;font-size:15px;font-weight:600;
+    background:linear-gradient(transparent,rgba(0,0,0,.65));text-shadow:0 1px 2px #000}
+  .prog{position:absolute;left:0;bottom:0;height:5px;background:var(--ok);width:0%}
+  details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px}
+  summary{cursor:pointer;font-size:13px;color:var(--mut)}
+  .set{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;margin-top:8px;font-size:13px}
+  .set input{width:90px;text-align:right}
+  #status{font-size:12px;color:var(--mut);margin-top:8px;white-space:pre-wrap}
+  .bad{color:var(--bad)}.ok{color:var(--ok)}.warn{color:var(--warn)}
+  .savebar{position:fixed;left:0;right:0;bottom:0;background:rgba(15,20,26,.96);border-top:1px solid var(--line);
+    padding:10px 12px;display:flex;gap:10px;justify-content:center}
+  .savebar .inner{max-width:820px;width:100%;display:flex;gap:10px}
+  .savebar button{flex:1}
+  @media (max-width:560px){
+    .g3,.g4{grid-template-columns:1fr 1fr}
+    header h1{font-size:15px}
+    header button{padding:8px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>IOP-Video Capture</h1>
+    <button id="navParticipants" class="ghost">Participants</button>
+    <button id="navExport" class="ghost">Export</button>
+  </header>
+
+  <!-- ===================== PARTICIPANTS LIST ===================== -->
+  <section id="view-list">
+    <h2>Participants</h2>
+    <div id="participantList"></div>
+    <details id="newPartBox">
+      <summary>+ New participant</summary>
+      <div class="grid g2" style="margin-top:10px">
+        <div class="field"><label>Code / initials</label><input id="p_code" placeholder="P01"></div>
+        <div class="field"><label>IPD (mm) — real, measured</label><input id="p_ipd" type="number" inputmode="decimal" placeholder="63"></div>
+        <div class="field"><label>Age</label><input id="p_age" type="number"></div>
+        <div class="field"><label>Sex</label><select id="p_sex"><option value=""></option><option>F</option><option>M</option></select></div>
+        <div class="field"><label>CCT OD (µm)</label><input id="p_cct_od" type="number"></div>
+        <div class="field"><label>CCT OS (µm)</label><input id="p_cct_os" type="number"></div>
+        <div class="field"><label>Refraction OD</label><input id="p_ref_od" placeholder="-1.25"></div>
+        <div class="field"><label>Refraction OS</label><input id="p_ref_os" placeholder="-1.00"></div>
+        <div class="field"><label>Lens status</label><select id="p_lens"><option value=""></option><option>phakic</option><option>pseudophakic</option><option>aphakic</option></select></div>
+        <div class="field"><label>Axial length</label><input id="p_axial" placeholder="23.8"></div>
+      </div>
+      <div class="field" style="margin-top:8px"><label>Notes</label><input id="p_notes"></div>
+      <div style="margin-top:10px"><button id="p_save" class="primary">Create participant</button></div>
+    </details>
+  </section>
+
+  <!-- ===================== PARTICIPANT DETAIL ===================== -->
+  <section id="view-participant" class="hidden">
+    <button id="backToList" class="ghost">‹ Participants</button>
+    <div id="partHeader" class="card" style="margin-top:10px"></div>
+    <div class="rowline" style="justify-content:space-between;flex-wrap:wrap;gap:6px">
+      <h2 style="margin:6px 0">Exams</h2>
+      <div class="rowline" style="gap:6px">
+        <button id="nextTpBtn" class="ghost">+ Next timepoint</button>
+        <button id="newExamBtn" class="primary">+ New exam</button>
+      </div>
+    </div>
+    <div id="examList"></div>
+  </section>
+
+  <!-- ===================== EXAM EDITOR ===================== -->
+  <section id="view-exam" class="hidden">
+    <button id="backToPart" class="ghost">‹ Back</button>
+    <div id="examPartLabel" class="mut" style="margin:8px 0"></div>
+
+    <h3>1 · Exam context</h3>
+    <div class="card">
+      <div class="grid g3">
+        <div class="field"><label>Condition</label>
+          <select id="e_cond">
+            <option>baseline</option><option>post_squat</option><option>water_15min</option><option>water_30min</option>
+          </select></div>
+        <div class="field"><label>Min from provocation</label><input id="e_min" type="number" placeholder="0"></div>
+        <div class="field"><label>HR (bpm)</label><input id="e_hr" type="number"></div>
+        <div class="field"><label>BP systolic</label><input id="e_bps" type="number"></div>
+        <div class="field"><label>BP diastolic</label><input id="e_bpd" type="number"></div>
+        <div class="field"><label>PPG file / ref</label><input id="e_ppg" placeholder="e.g. PPG_1032"></div>
+        <div class="field"><label>Light setup</label><input id="e_light" placeholder="desk lamp, fixed"></div>
+        <div class="field"><label>Exam notes</label><input id="e_notes"></div>
+      </div>
+    </div>
+
+    <h3>2 · Video captures <span id="capCount" class="pill">0</span></h3>
+    <div class="card">
+      <div class="stage" id="stage">
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay" class="overlay"></canvas>
+        <div id="ring" class="ring"></div>
+        <div id="flash" class="flash"></div>
+        <div class="hud"><span id="hudL">—</span><span id="hudR">—</span></div>
+        <div id="cue" class="cue">Turn the camera on</div>
+        <div id="prog" class="prog"></div>
+      </div>
+      <div class="grid g2" style="margin-top:10px">
+        <button id="btnCam">Turn camera on</button>
+        <button id="btnFace">Switch front / rear</button>
+      </div>
+      <div class="rowline" style="margin-top:8px">
+        <button id="btnFolder" class="ghost">Choose folder (computer)</button>
+        <button id="btnManual" class="ghost" disabled>Manual record</button>
+        <span id="autoPill" class="pill">auto start/stop: ON</span>
+      </div>
+      <details>
+        <summary>Camera settings</summary>
+        <div class="set">
+          <span>Target distance (cm)</span><input id="sDist" type="number" value="20">
+          <span>Distance tolerance (± cm)</span><input id="sDistTol" type="number" value="3">
+          <span>Clip length (s)</span><input id="sClip" type="number" value="30">
+          <span>Hold to start (s)</span><input id="sHold" type="number" value="1.5" step="0.1">
+          <span>Pose tolerance factor</span><input id="sPose" type="number" value="1" step="0.1">
+          <span>Camera horizontal FOV (°)</span><input id="sFov" type="number" value="70">
+          <span>Bitrate (Mbps)</span><input id="sBr" type="number" value="25">
+          <span>Auto start/stop</span><input id="sAuto" type="checkbox" checked>
+        </div>
+        <div class="mut" style="margin-top:8px">Distance is estimated from IPD + FOV (approx. cm, consistent per person/device). Everything is saved locally.</div>
+      </details>
+      <div id="saveLoc" class="mut" style="margin-top:8px"></div>
+      <div id="status">Loading face model…</div>
+      <div id="pending" class="hidden" style="margin-top:10px;padding:10px;border:1px solid var(--warn);border-radius:10px">
+        <b>Video recorded — not saved yet</b>
+        <div id="pendingInfo" class="mut" style="margin-top:4px"></div>
+        <div class="grid g2" style="margin-top:8px">
+          <button id="pendSave" class="primary">Save video</button>
+          <button id="pendDiscard" class="ghost">Discard</button>
+        </div>
+      </div>
+      <h3 style="margin-top:12px">Captures in this exam</h3>
+      <div id="capList" class="mut">None yet.</div>
+    </div>
+
+    <h3>3 · Tonometry (ORA and/or iCare)</h3>
+    <div class="card">
+      <b class="mut">ORA — the two IOP values it outputs, per eye</b>
+      <div class="grid g4" style="margin-top:8px">
+        <div class="field"><label>IOPg OD</label><input id="ora_iopg_od" type="number" step="0.1"></div>
+        <div class="field"><label>IOPcc OD</label><input id="ora_iopcc_od" type="number" step="0.1"></div>
+        <div class="field"><label>IOPg OS</label><input id="ora_iopg_os" type="number" step="0.1"></div>
+        <div class="field"><label>IOPcc OS</label><input id="ora_iopcc_os" type="number" step="0.1"></div>
+        <div class="field"><label>WS OD</label><input id="ora_ws_od" type="number" step="0.1"></div>
+        <div class="field"><label>WS OS</label><input id="ora_ws_os" type="number" step="0.1"></div>
+        <div class="field"><label>CH OD</label><input id="ora_ch_od" type="number" step="0.1"></div>
+        <div class="field"><label>CH OS</label><input id="ora_ch_os" type="number" step="0.1"></div>
+        <div class="field"><label>CRF OD</label><input id="ora_crf_od" type="number" step="0.1"></div>
+        <div class="field"><label>CRF OS</label><input id="ora_crf_os" type="number" step="0.1"></div>
+      </div>
+      <b class="mut" style="display:block;margin-top:14px">iCare — enter the device mean per eye (add extra readings for test-retest).</b>
+      <div style="margin-top:8px">
+        <h3 style="margin:8px 0 4px">OD</h3>
+        <div id="icare_od_rows"></div>
+        <button data-eye="od" class="icareAdd ghost" style="margin-top:6px">+ add OD reading</button>
+        <h3 style="margin:14px 0 4px">OS</h3>
+        <div id="icare_os_rows"></div>
+        <button data-eye="os" class="icareAdd ghost" style="margin-top:6px">+ add OS reading</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== EXPORT ===================== -->
+  <section id="view-export" class="hidden">
+    <button id="backFromExport" class="ghost">‹ Back</button>
+    <h2>Export & backup</h2>
+    <div class="card">
+      <p class="mut">Videos are saved as files (download / chosen folder). This exports the structured metadata that links every video to its participant, exam and IOP labels.</p>
+      <div class="grid g2">
+        <button id="expJson" class="primary">Export all data (JSON)</button>
+        <button id="expCsv" class="primary">Export table (CSV, 1 row/video)</button>
+      </div>
+      <div class="rowline" style="margin-top:10px">
+        <button id="seedBtn" class="primary">Load participants from Mac</button>
+        <button id="impBtn" class="ghost">Import JSON (restore/merge)</button>
+        <input id="impFile" type="file" accept="application/json" class="hidden">
+      </div>
+      <div id="expStats" class="mut" style="margin-top:10px"></div>
+    </div>
+  </section>
+</div>
+
+<div class="savebar hidden" id="saveBar">
+  <div class="inner">
+    <button id="cancelExam" class="ghost">Cancel</button>
+    <button id="saveExam" class="primary" disabled>Save exam</button>
+  </div>
+</div>
+
+<script type="module">
+// MediaPipe is imported DYNAMICALLY inside initLandmarker() so a CDN/offline
+// failure disables only the camera positioning, never the data-entry app.
+let FaceLandmarker=null, FilesetResolver=null, camDisabled=false;
+
+const $=id=>document.getElementById(id);
+const IRIS_L=468, IRIS_R=473, NOSE=1;
+const isPhone=/iPhone|iPad|Android/i.test(navigator.userAgent);
+
+/* ============ DATA LAYER (localStorage) ============ */
+const KEY="iopstudy_v1";
+let db = load();
+function load(){ try{ return JSON.parse(localStorage.getItem(KEY))||{participants:[]}; }catch(e){ return {participants:[]}; } }
+function persist(){ localStorage.setItem(KEY, JSON.stringify(db)); }
+function uid(pre){ const d=new Date(),p=n=>String(n).padStart(2,"0");
+  return `${pre}${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }
+function stamp(){ const d=new Date(),p=n=>String(n).padStart(2,"0");
+  return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }
+const mean=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
+const median=a=>{ if(!a||!a.length)return null; const b=a.slice().sort((x,y)=>x-y); return b[Math.floor(b.length/2)]; };
+const num=v=>{ const n=parseFloat(v); return isFinite(n)?n:null; };
+
+/* ============ VIEW ROUTING ============ */
+const views=["view-list","view-participant","view-exam","view-export"];
+function show(v){ views.forEach(x=>$(x).classList.toggle("hidden",x!==v));
+  $("saveBar").classList.toggle("hidden", v!=="view-exam");
+  if(v!=="view-exam") stopCamera(); }
+
+let currentPart=null, currentExam=null, currentExamIsNew=true;
+
+/* ============ PARTICIPANTS ============ */
+$("navParticipants").onclick=()=>{ renderParticipants(); show("view-list"); };
+$("p_save").onclick=()=>{
+  const code=$("p_code").value.trim(); if(!code){ alert("Give the participant a code."); return; }
+  if(!num($("p_ipd").value)){ alert("IPD (mm) is required — it calibrates distance."); return; }
+  const p={ id:uid("P_"), code, ipd_mm:num($("p_ipd").value), age:num($("p_age").value),
+    sex:$("p_sex").value, cct_od:num($("p_cct_od").value), cct_os:num($("p_cct_os").value),
+    ref_od:$("p_ref_od").value, ref_os:$("p_ref_os").value, lens:$("p_lens").value,
+    axial:$("p_axial").value, notes:$("p_notes").value, created_at:new Date().toISOString(), exams:[] };
+  db.participants.push(p); persist();
+  ["p_code","p_ipd","p_age","p_cct_od","p_cct_os","p_ref_od","p_ref_os","p_axial","p_notes"].forEach(i=>$(i).value="");
+  $("newPartBox").open=false; renderParticipants();
+};
+function renderParticipants(){
+  const el=$("participantList");
+  if(!db.participants.length){ el.innerHTML='<div class="mut">No participants yet. Create one below.</div>'; return; }
+  el.innerHTML=db.participants.map(p=>`
+    <div class="list-item" data-id="${p.id}">
+      <div class="meta"><b>${esc(p.code)}</b>
+        <div>IPD ${p.ipd_mm} mm · ${p.sex||"?"} · ${p.age||"?"} y · ${p.exams.length} exam(s)</div></div>
+      <button class="openPart pill" data-id="${p.id}">Open ›</button>
+    </div>`).join("");
+  el.querySelectorAll(".openPart").forEach(b=>b.onclick=()=>openParticipant(b.dataset.id));
+}
+function openParticipant(id){
+  currentPart=db.participants.find(p=>p.id===id); if(!currentPart)return;
+  $("partHeader").innerHTML=`<b style="font-size:15px">${esc(currentPart.code)}</b>
+    <div class="mut" style="margin-top:4px">IPD ${currentPart.ipd_mm} mm · ${currentPart.sex||"?"} · ${currentPart.age||"?"} y
+    · CCT ${currentPart.cct_od||"–"}/${currentPart.cct_os||"–"} · ${currentPart.lens||""}</div>`;
+  renderExams(); show("view-participant");
+}
+$("backToList").onclick=()=>{ renderParticipants(); show("view-list"); };
+
+function renderExams(){
+  const el=$("examList");
+  if(!currentPart.exams.length){ el.innerHTML='<div class="mut">No exams yet.</div>'; return; }
+  el.innerHTML=currentPart.exams.slice().reverse().map(e=>{
+    const io=examIOPsummary(e);
+    return `<div class="list-item">
+      <div class="meta"><b>${esc(e.condition)}${e.min_from_prov!=null?" · "+e.min_from_prov+" min":""}</b>
+        <div>${new Date(e.datetime).toLocaleString()} · ${e.captures.length} video(s) · ${io}</div></div>
+      <button class="editExam pill" data-id="${e.id}">Edit</button>
+      <button class="delExam pill" data-id="${e.id}">Delete</button>
+    </div>`; }).join("");
+  el.querySelectorAll(".editExam").forEach(b=>b.onclick=()=>editExam(b.dataset.id));
+  el.querySelectorAll(".delExam").forEach(b=>b.onclick=()=>{
+    if(confirm("Delete this exam? (video files already saved are not removed)")){
+      currentPart.exams=currentPart.exams.filter(x=>x.id!==b.dataset.id); persist(); renderExams(); }
+  });
+}
+function examIOPsummary(e){
+  const parts=[];
+  if(e.ora){ const a=[e.ora.iopcc_od,e.ora.iopcc_os].filter(v=>v!=null); if(a.length)parts.push("ORAcc "+a.join("/")); }
+  const iod=e.icare&&e.icare.od.length?mean(e.icare.od).toFixed(1):null;
+  const ios=e.icare&&e.icare.os.length?mean(e.icare.os).toFixed(1):null;
+  if(iod||ios)parts.push("iCare "+(iod||"–")+"/"+(ios||"–"));
+  return parts.join(" · ")||"IOP pending — tap Edit";
+}
+
+/* ============ EXAM EDITOR ============ */
+$("newExamBtn").onclick=()=>startExam();
+$("nextTpBtn").onclick=()=>{ const last=currentPart.exams[currentPart.exams.length-1]; startExam();
+  if(last){ $("e_cond").value=last.condition; if(last.hr!=null)$("e_hr").value=last.hr;
+    if(last.light)$("e_light").value=last.light; refreshSave(); } };
+function exitExam(){ db=load(); currentPart=db.participants.find(p=>p.id===currentPart.id)||null;
+  if(currentPart) openParticipant(currentPart.id); else { renderParticipants(); show("view-list"); } }
+$("backToPart").onclick=()=>{ if(confirm("Leave? Unsaved changes to this exam are discarded.")) exitExam(); };
+$("cancelExam").onclick=()=>{ if(confirm("Discard unsaved changes to this exam?")) exitExam(); };
+
+function startExam(){
+  currentExamIsNew=true;
+  currentExam={ id:uid("E_"), datetime:new Date().toISOString(), condition:"baseline",
+    min_from_prov:null, hr:null, bp_sys:null, bp_dia:null, notes:"",
+    captures:[], ora:null, icare:{od:[],os:[]} };
+  // reset form
+  $("e_cond").value="baseline"; ["e_min","e_hr","e_bps","e_bpd","e_ppg","e_light","e_notes"].forEach(i=>$(i).value="");
+  ["ora_iopg_od","ora_iopcc_od","ora_iopg_os","ora_iopcc_os","ora_ws_od","ora_ws_os",
+   "ora_ch_od","ora_ch_os","ora_crf_od","ora_crf_os"].forEach(i=>$(i).value="");
+  $("icare_od_rows").innerHTML=""; $("icare_os_rows").innerHTML="";
+  addIcareRow("od"); addIcareRow("os");
+  $("examPartLabel").textContent=`Participant ${currentPart.code} · IPD ${currentPart.ipd_mm} mm`;
+  $("capList").innerHTML="None yet."; $("capCount").textContent="0";
+  refreshSave(); updateSaveLoc(); show("view-exam");
+}
+
+function editExam(id){
+  const e=currentPart.exams.find(x=>x.id===id); if(!e)return;
+  currentExam=e; currentExamIsNew=false;
+  if(!e.icare) e.icare={od:[],os:[]};
+  $("e_cond").value=e.condition||"baseline";
+  $("e_min").value=e.min_from_prov??""; $("e_hr").value=e.hr??"";
+  $("e_bps").value=e.bp_sys??""; $("e_bpd").value=e.bp_dia??"";
+  $("e_ppg").value=e.ppg_ref||""; $("e_light").value=e.light||""; $("e_notes").value=e.notes||"";
+  const o=e.ora||{}, oraMap={ora_iopg_od:"iopg_od",ora_iopcc_od:"iopcc_od",ora_iopg_os:"iopg_os",ora_iopcc_os:"iopcc_os",
+    ora_ws_od:"ws_od",ora_ws_os:"ws_os",ora_ch_od:"ch_od",ora_ch_os:"ch_os",ora_crf_od:"crf_od",ora_crf_os:"crf_os"};
+  for(const [fid,k] of Object.entries(oraMap)) $(fid).value=(o[k]??"");
+  $("icare_od_rows").innerHTML=""; $("icare_os_rows").innerHTML="";
+  const ic=e.icare;
+  if(ic.od&&ic.od.length) ic.od.forEach((v,i)=>addIcareRow("od",v,(ic.od_q||[])[i])); else addIcareRow("od");
+  if(ic.os&&ic.os.length) ic.os.forEach((v,i)=>addIcareRow("os",v,(ic.os_q||[])[i])); else addIcareRow("os");
+  $("examPartLabel").textContent=`Participant ${currentPart.code} · IPD ${currentPart.ipd_mm} mm · editing`;
+  renderCaptures(); refreshSave(); updateSaveLoc(); show("view-exam");
+}
+
+// iCare dynamic rows
+document.querySelectorAll(".icareAdd").forEach(b=>b.onclick=()=>addIcareRow(b.dataset.eye));
+function addIcareRow(eye,value,quality){
+  const wrap=$(`icare_${eye}_rows`); const row=document.createElement("div");
+  row.className="rowline"; row.style.marginBottom="6px";
+  row.innerHTML=`<input type="number" step="0.1" inputmode="decimal" placeholder="mmHg" class="ic_val" style="flex:1;min-width:0">
+    <select class="ic_q" style="width:104px;flex:none"><option value="good">good</option><option value="repeat">repeat?</option></select>
+    <button class="ghost ic_del" style="flex:none;width:44px" title="remove">✕</button>`;
+  const v=row.querySelector(".ic_val"); if(value!=null)v.value=value;
+  if(quality)row.querySelector(".ic_q").value=quality;
+  row.querySelector(".ic_del").onclick=()=>{ row.remove(); refreshSave(); };
+  v.oninput=refreshSave;
+  wrap.appendChild(row);
+}
+function readIcare(eye){ const rows=[...$(`icare_${eye}_rows`).querySelectorAll(".rowline")];
+  return rows.map(r=>({value:num(r.querySelector(".ic_val").value), quality:r.querySelector(".ic_q").value}))
+    .filter(x=>x.value!=null); }
+
+function collectExam(){
+  currentExam.condition=$("e_cond").value;
+  currentExam.min_from_prov=num($("e_min").value);
+  currentExam.hr=num($("e_hr").value); currentExam.bp_sys=num($("e_bps").value); currentExam.bp_dia=num($("e_bpd").value);
+  currentExam.notes=$("e_notes").value;
+  currentExam.ppg_ref=$("e_ppg").value; currentExam.light=$("e_light").value;
+  const ora={ iopg_od:num($("ora_iopg_od").value), iopcc_od:num($("ora_iopcc_od").value),
+    iopg_os:num($("ora_iopg_os").value), iopcc_os:num($("ora_iopcc_os").value),
+    ws_od:num($("ora_ws_od").value), ws_os:num($("ora_ws_os").value),
+    ch_od:num($("ora_ch_od").value), ch_os:num($("ora_ch_os").value),
+    crf_od:num($("ora_crf_od").value), crf_os:num($("ora_crf_os").value) };
+  currentExam.ora = Object.values(ora).some(v=>v!=null)? ora : null;
+  currentExam.icare={ od:readIcare("od").map(x=>x.value), os:readIcare("os").map(x=>x.value),
+    od_q:readIcare("od").map(x=>x.quality), os_q:readIcare("os").map(x=>x.quality) };
+}
+function hasIOP(){ collectExam();
+  const ora = currentExam.ora && Object.values(currentExam.ora).some(v=>v!=null);
+  const ic = currentExam.icare.od.length||currentExam.icare.os.length;
+  return !!(ora||ic); }
+function refreshSave(){
+  const ok = !!(currentExam && currentExam.captures.length>=1);
+  $("saveExam").disabled=!ok;
+  $("saveExam").textContent = ok? (hasIOP()? "Save exam" : "Save exam (IOP later)") : "Record ≥1 video";
+}
+["e_cond","e_min","e_hr","e_bps","e_bpd","e_notes","ora_iopg_od","ora_iopcc_od","ora_iopg_os",
+ "ora_iopcc_os","ora_ws_od","ora_ws_os"].forEach(i=>$(i).addEventListener("input",refreshSave));
+$("saveExam").onclick=async()=>{
+  collectExam();
+  currentExam.saved_at=new Date().toISOString();
+  if(currentExamIsNew){ currentPart.exams.push(currentExam); currentExamIsNew=false; }
+  persist();
+  await backupToFolder();
+  alert(hasIOP()?"Exam saved.":"Exam saved (IOP pending — use Edit to add it later).");
+  openParticipant(currentPart.id);
+};
+function renderCaptures(){
+  $("capCount").textContent=currentExam.captures.length;
+  $("capList").innerHTML = currentExam.captures.length? currentExam.captures.map((c,i)=>
+    `<div class="list-item"><div class="meta"><b>${esc(c.video_file)}</b>
+       <div>${c.camera} · ~${c.distance_cm_median?.toFixed(1)} cm · ${c.duration_s}s</div></div>
+     <button class="delCap pill" data-i="${i}">Remove</button></div>`).join("")
+    : "None yet.";
+  $("capList").querySelectorAll(".delCap").forEach(b=>b.onclick=()=>{
+    currentExam.captures.splice(+b.dataset.i,1); renderCaptures(); refreshSave(); });
+  refreshSave();
+}
+
+/* ============ EXPORT ============ */
+$("navExport").onclick=()=>{ $("expStats").textContent=statsText(); show("view-export"); };
+$("backFromExport").onclick=()=>{ renderParticipants(); show("view-list"); };
+function statsText(){ const nc=db.participants.reduce((s,p)=>s+p.exams.reduce((a,e)=>a+e.captures.length,0),0);
+  const ne=db.participants.reduce((s,p)=>s+p.exams.length,0);
+  return `${db.participants.length} participant(s) · ${ne} exam(s) · ${nc} video(s).`; }
+$("expJson").onclick=()=>download("iopstudy_export_"+stamp()+".json",
+  new Blob([JSON.stringify(db,null,2)],{type:"application/json"}));
+$("expCsv").onclick=()=>download("iopstudy_table_"+stamp()+".csv",
+  new Blob([toCSV()],{type:"text/csv"}));
+$("seedBtn").onclick=async()=>{
+  try{ const data=await (await fetch("seed.json",{cache:"no-store"})).json();
+    if(!data.participants) throw new Error("seed inválido");
+    const ids=new Set(db.participants.map(p=>p.id)); let n=0;
+    data.participants.forEach(p=>{ if(!ids.has(p.id)){ db.participants.push(p); n++; } });
+    persist(); $("expStats").textContent=`Carregados ${n} participantes. `+statsText();
+    alert("Carregados "+n+" participantes do Mac. Abra Participants para vê-los.");
+  }catch(e){ alert("Falha ao carregar participantes: "+e.message); }
+};
+$("impBtn").onclick=()=>$("impFile").click();
+$("impFile").onchange=async e=>{ const f=e.target.files[0]; if(!f)return;
+  try{ const data=JSON.parse(await f.text());
+    if(!data.participants) throw new Error("not a study export");
+    let added=0,mergedEx=0;
+    data.participants.forEach(ip=>{
+      const ex=db.participants.find(p=>p.id===ip.id);
+      if(!ex){ db.participants.push(ip); added++; return; }
+      if(!ex.exams) ex.exams=[]; const eids=new Set(ex.exams.map(e=>e.id));
+      (ip.exams||[]).forEach(e=>{ if(!eids.has(e.id)){ ex.exams.push(e); mergedEx++; } });
+      Object.keys(ip).forEach(k=>{ if(k!=="exams" && (ex[k]==null||ex[k]==="")) ex[k]=ip[k]; });
+    });
+    persist(); $("expStats").textContent="Imported. "+statsText();
+    alert(`Import OK: +${added} participants, +${mergedEx} exams merged.`);
+  }catch(err){ alert("Import failed: "+err.message); } };
+function toCSV(){
+  const cols=["participant_code","ipd_mm","age","sex","exam_id","exam_datetime","exam_saved_at","condition","min_from_prov",
+    "hr","bp_sys","bp_dia","ppg_ref","light","capture_id","video_file","capture_started_at","camera","width","height","fps",
+    "distance_cm_median","pixel_ipd_median","brightness_median","duration_s",
+    "ORA_IOPg_OD","ORA_IOPcc_OD","ORA_WS_OD","ORA_IOPg_OS","ORA_IOPcc_OS","ORA_WS_OS",
+    "CH_OD","CH_OS","CRF_OD","CRF_OS",
+    "iCare_OD_mean","iCare_OD_all","iCare_OS_mean","iCare_OS_all","exam_notes"];
+  const q=v=>{ if(v==null)return""; const s=String(v); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
+  const line=a=>a.map(q).join(",");
+  const rows=[cols.join(",")];
+  const NCAP=11; // capture-specific columns before tonometry
+  for(const p of db.participants) for(const e of p.exams){
+    const o=e.ora||{}, ic=e.icare||{od:[],os:[]};
+    const base=[p.code,p.ipd_mm,p.age,p.sex,e.id,e.datetime,e.saved_at||"",e.condition,e.min_from_prov,
+      e.hr,e.bp_sys,e.bp_dia,e.ppg_ref||"",e.light||""];
+    const tono=[o.iopg_od,o.iopcc_od,o.ws_od,o.iopg_os,o.iopcc_os,o.ws_os,o.ch_od,o.ch_os,o.crf_od,o.crf_os,
+      ic.od.length?mean(ic.od).toFixed(2):"", ic.od.join(";"),
+      ic.os.length?mean(ic.os).toFixed(2):"", ic.os.join(";"), e.notes||""];
+    if(!e.captures.length){ rows.push(line([...base,...Array(NCAP).fill(""),...tono])); }
+    for(const c of e.captures){
+      rows.push(line([...base,c.capture_id,c.video_file,c.started_at||"",c.camera,c.width||"",c.height||"",c.fps||"",
+        c.distance_cm_median?.toFixed?.(1)??"", c.pixel_ipd_median?.toFixed?.(1)??"",
+        c.brightness_median?.toFixed?.(1)??"", c.duration_s, ...tono]));
+    }
+  }
+  return rows.join("\n");
+}
+function download(name,blob){ const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+  a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); }
+function esc(s){ return String(s??"").replace(/[<>&]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c])); }
+
+/* ============================================================
+   CAMERA + FACE POSITIONING + RECORDING
+   ============================================================ */
+const video=$("video"), overlay=$("overlay"), octx=overlay.getContext("2d");
+const ring=$("ring"), flash=$("flash"), cue=$("cue"), prog=$("prog"), hudL=$("hudL"), hudR=$("hudR");
+const cam={ stream:null, facing:"user", landmarker:null, dirHandle:null, recorder:null, chunks:[],
+  recording:false, discard:false, validSince:null, invalidSince:null, recStart:0, samples:null,
+  lastDetect:0, running:false, last:null, startStamp:null, startISO:null, mime:null };
+
+function setStatus(m,cls=""){ $("status").className=cls; $("status").textContent=m; }
+
+function goOffline(msg){ camDisabled=true; setStatus(msg,"warn");
+  $("sAuto").checked=false; $("btnManual").disabled=false; $("autoPill").textContent="auto start/stop: OFF (offline)"; }
+async function initLandmarker(){
+  let mod;
+  try{ mod=await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs"); }
+  catch(e){ goOffline("Face model offline (no internet). Data entry works; positioning/auto-record off — use Manual record."); return; }
+  FaceLandmarker=mod.FaceLandmarker; FilesetResolver=mod.FilesetResolver;
+  const fileset=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const opts={ baseOptions:{ modelAssetPath:
+    "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+    delegate:"GPU" }, runningMode:"VIDEO", numFaces:1,
+    outputFaceBlendshapes:false, outputFacialTransformationMatrixes:false };
+  try{ cam.landmarker=await FaceLandmarker.createFromOptions(fileset,opts); }
+  catch(e){ opts.baseOptions.delegate="CPU"; cam.landmarker=await FaceLandmarker.createFromOptions(fileset,opts); }
+  setStatus("Face model ready. Turn the camera on.");
+}
+initLandmarker().catch(e=>goOffline("Model load error: "+e.message+"  Data entry still works; use Manual record."));
+
+$("btnCam").onclick=()=>startCamera();
+$("btnFace").onclick=()=>{ cam.facing=cam.facing==="user"?"environment":"user"; startCamera(); };
+$("btnFolder").onclick=async()=>{ if(!window.showDirectoryPicker){ setStatus("This browser can't pick a folder (on iPhone use “Save video” → Save to Files).","warn"); return; }
+  try{ cam.dirHandle=await window.showDirectoryPicker(); setStatus("Folder chosen — files auto-saved there + backup."); updateSaveLoc(); }catch(e){} };
+
+async function startCamera(){
+  if(cam.stream) cam.stream.getTracks().forEach(t=>t.stop());
+  try{ cam.stream=await navigator.mediaDevices.getUserMedia({audio:false,
+    video:{ facingMode:cam.facing, width:{ideal:1920}, height:{ideal:1080}, frameRate:{ideal:30} }}); }
+  catch(e){ setStatus("No camera access: "+e.message,"bad"); return; }
+  video.srcObject=cam.stream; await video.play();
+  const setAR=()=>{ if(video.videoWidth) $("stage").style.aspectRatio=video.videoWidth+"/"+video.videoHeight; };
+  setAR(); video.onloadedmetadata=setAR;
+  const mir=cam.facing==="user"; video.classList.toggle("mirror",mir); overlay.classList.toggle("mirror",mir);
+  setStatus("Camera on. Position the face."); if(!cam.running){ cam.running=true; loop(); }
+}
+function stopCamera(){ if(cam.recording) abortRecording(); if(cam.stream){ cam.stream.getTracks().forEach(t=>t.stop()); cam.stream=null; } cam.running=false; }
+
+const S=()=>({ dist:+$("sDist").value, distTol:+$("sDistTol").value, clip:+$("sClip").value*1000,
+  hold:+$("sHold").value*1000, pose:+$("sPose").value, fov:+$("sFov").value, br:+$("sBr").value*1e6, auto:$("sAuto").checked });
+$("sAuto").onchange=()=>{ $("autoPill").textContent="auto start/stop: "+($("sAuto").checked?"ON":"OFF"); $("btnManual").disabled=$("sAuto").checked; };
+$("btnManual").onclick=()=>{ if(!cam.recording) startRecording(); else finishRecording(); };
+
+function loop(){ const run=()=>{ if(!cam.running) return;
+  const now=performance.now(); let m=cam.last;
+  if(cam.landmarker && video.readyState>=2 && now-cam.lastDetect>45){ cam.lastDetect=now;
+    let res; try{ res=cam.landmarker.detectForVideo(video,now); }catch(e){}
+    m=(res&&res.faceLandmarks&&res.faceLandmarks.length)?metrics(res.faceLandmarks[0]):null; cam.last=m; }
+  draw(m); machine(m,now);
+  (video.requestVideoFrameCallback?video.requestVideoFrameCallback(run):requestAnimationFrame(run)); };
+  run(); }
+
+function metrics(lm){ const W=video.videoWidth,H=video.videoHeight;
+  const L={x:lm[IRIS_L].x*W,y:lm[IRIS_L].y*H}, R={x:lm[IRIS_R].x*W,y:lm[IRIS_R].y*H}, N={x:lm[NOSE].x*W,y:lm[NOSE].y*H};
+  const dx=R.x-L.x,dy=R.y-L.y, pixIPD=Math.hypot(dx,dy);
+  const roll=Math.atan2(dy,dx)*180/Math.PI, mid={x:(L.x+R.x)/2,y:(L.y+R.y)/2};
+  const yaw=(N.x-mid.x)/pixIPD, s=S(), fpx=(W/2)/Math.tan(s.fov*Math.PI/180/2);
+  const ipd=Math.max(40,(currentPart?currentPart.ipd_mm:63));
+  const distCm=(fpx*ipd/pixIPD)/10;
+  return {W,H,L,R,pixIPD,roll,yaw,distCm,midN:{x:mid.x/W,y:mid.y/H},mid}; }
+
+function evaluate(m){ if(!m) return {valid:false,cue:"Fit the face in the frame"};
+  const s=S(); const c={ dist:Math.abs(m.distCm-s.dist)<=s.distTol, roll:Math.abs(m.roll)<=6*s.pose,
+    yaw:Math.abs(m.yaw)<=0.13*s.pose, center:Math.abs(m.midN.x-0.5)<=0.20&&Math.abs(m.midN.y-0.5)<=0.22 };
+  const valid=c.dist&&c.roll&&c.yaw&&c.center; let t="Hold steady…";
+  if(!c.center)t="Center the face"; else if(!c.dist)t=m.distCm>s.dist?"Move closer":"Move back";
+  else if(!c.roll)t="Straighten your head"; else if(!c.yaw)t="Look straight at the camera";
+  return {valid,cue:t}; }
+
+function machine(m,now){ const s=S(), ev=evaluate(m);
+  hudL.textContent=m?`${m.distCm.toFixed(1)} cm`:"no face"; hudR.textContent=m?`roll ${m.roll.toFixed(0)}°`:"";
+  if(!cam.recording){ ring.style.borderColor=ev.valid?"var(--ok)":(m?"var(--warn)":"transparent");
+    cue.textContent=ev.valid?"Holding…":ev.cue;
+    if(cam.awaitingSave){ cue.textContent="Save or discard the clip below"; ring.style.borderColor="var(--warn)"; return; }
+    if(s.auto){ if(ev.valid){ if(cam.validSince==null)cam.validSince=now; const held=now-cam.validSince;
+        cue.textContent=`Starting in ${Math.max(0,(s.hold-held)/1000).toFixed(1)}s`; if(held>=s.hold)startRecording(); }
+      else cam.validSince=null; } }
+  else { const el=now-cam.recStart; prog.style.width=Math.min(100,el/s.clip*100)+"%";
+    ring.style.borderColor=ev.valid?"var(--ok)":"var(--bad)"; cue.textContent=ev.valid?`Recording… ${(el/1000).toFixed(0)}s`:"REPOSITION";
+    if(ev.valid){ cam.invalidSince=null; if(m)collect(m); }
+    else { if(cam.invalidSince==null)cam.invalidSince=now; if(s.auto&&now-cam.invalidSince>=500)abortRecording(); }
+    if(el>=s.clip)finishRecording(); } }
+
+function draw(m){ const W=overlay.width=overlay.clientWidth, H=overlay.height=overlay.clientHeight;
+  octx.clearRect(0,0,W,H); if(!m)return;
+  // map video pixels -> displayed rect honoring object-fit:contain (keeps dots aligned on the face)
+  const vAR=m.W/m.H, bAR=W/H; let dW,dH; if(vAR>bAR){ dW=W; dH=W/vAR; } else { dH=H; dW=H*vAR; }
+  const oX=(W-dW)/2, oY=(H-dH)/2, mapX=x=>oX+(x/m.W)*dW, mapY=y=>oY+(y/m.H)*dH;
+  octx.fillStyle="rgba(63,185,80,.95)";
+  for(const p of [m.L,m.R]){ octx.beginPath(); octx.arc(mapX(p.x),mapY(p.y),4,0,7); octx.fill(); }
+  octx.strokeStyle="rgba(59,130,246,.55)"; octx.lineWidth=1.5;
+  octx.beginPath(); octx.moveTo(mapX(m.L.x),mapY(m.L.y)); octx.lineTo(mapX(m.R.x),mapY(m.R.y)); octx.stroke(); }
+
+const _bC=document.createElement("canvas"); _bC.width=32; _bC.height=32;
+const _bX=_bC.getContext("2d",{willReadFrequently:true});
+function sampleBrightness(){ try{ _bX.drawImage(video,0,0,32,32); const d=_bX.getImageData(0,0,32,32).data;
+  let s=0,n=d.length/4; for(let i=0;i<d.length;i+=4) s+=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]; return s/n; }catch(e){ return null; } }
+
+function pickMime(){ for(const o of ["video/mp4","video/mp4;codecs=h264","video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"])
+  if(window.MediaRecorder&&MediaRecorder.isTypeSupported(o))return o; return ""; }
+
+function startRecording(){ if(cam.recording||!cam.stream||cam.awaitingSave)return; const s=S(), mime=pickMime();
+  try{ cam.recorder=new MediaRecorder(cam.stream, mime?{mimeType:mime,videoBitsPerSecond:s.br}:{videoBitsPerSecond:s.br}); }
+  catch(e){ setStatus("MediaRecorder failed: "+e.message,"bad"); return; }
+  cam.chunks=[]; cam.discard=false; cam.recording=true; cam.validSince=null; cam.invalidSince=null;
+  cam.recStart=performance.now(); cam.startStamp=stamp(); cam.startISO=new Date().toISOString();
+  cam.samples={dist:[],ipd:[],roll:[],yaw:[],bright:[]}; cam.mime=mime;
+  cam.recorder.ondataavailable=e=>{ if(e.data&&e.data.size)cam.chunks.push(e.data); };
+  cam.recorder.onstop=onRecStop; cam.recorder.start(); doFlash(); beep(); }
+function collect(m){ const g=cam.samples; if(!g)return; g.dist.push(m.distCm); g.ipd.push(m.pixIPD); g.roll.push(m.roll); g.yaw.push(m.yaw);
+  const b=sampleBrightness(); if(b!=null)g.bright.push(b); }
+function abortRecording(){ if(!cam.recording)return; cam.discard=true; cam.recording=false; try{cam.recorder.stop();}catch(e){} prog.style.width="0%"; }
+function finishRecording(){ if(!cam.recording)return; cam.recording=false; try{cam.recorder.stop();}catch(e){} }
+
+function onRecStop(){ prog.style.width="0%"; if(cam.discard){ cam.chunks=[]; return; }
+  const blob=new Blob(cam.chunks,{type:cam.mime||"video/mp4"}); const ext=(cam.mime||"").includes("webm")?"webm":"mp4";
+  const cid=cam.startStamp, camlab=cam.facing==="user"?"front":"rear";
+  const base=`${currentPart.code}_${cid}_${camlab}_${currentExam.condition}`;
+  const t=cam.stream.getVideoTracks()[0].getSettings();
+  const cap={ capture_id:cid, video_file:`${base}.${ext}`, camera:camlab, ext,
+    duration_s:+((performance.now()-cam.recStart)/1000).toFixed(1),
+    distance_cm_median:median(cam.samples.dist), pixel_ipd_median:median(cam.samples.ipd),
+    roll_median:median(cam.samples.roll), yaw_median:median(cam.samples.yaw),
+    brightness_median:median(cam.samples.bright),
+    started_at:cam.startISO, width:t.width, height:t.height, fps:t.frameRate||null,
+    mime:cam.mime, bitrate_mbps:+$("sBr").value, hfov:+$("sFov").value };
+  const side={ ...cap, participant_code:currentPart.code, ipd_mm:currentPart.ipd_mm,
+    exam_id:currentExam.id, condition:currentExam.condition, platform:isPhone?"phone":"computer",
+    user_agent:navigator.userAgent };
+  cam.pending={ blob, ext, base, cap, side };
+  if(cam.dirHandle){ commitPending(); }                    // desktop folder: auto-save, no gesture needed
+  else { cam.awaitingSave=true; showPending(cap,base,ext); } // mobile/no-folder: user taps to save (reliable)
+}
+function showPending(cap,base,ext){ $("pending").classList.remove("hidden");
+  $("pendingInfo").textContent=`${base}.${ext} · ~${cap.distance_cm_median?.toFixed(1)} cm · ${cap.duration_s}s. Tap “Save video”.`; }
+async function commitPending(){
+  const p=cam.pending; if(!p) return;
+  const r=await saveBlob(`${p.base}.${p.ext}`, p.blob);
+  if(!r.ok){ setStatus(`✗ NOT saved: ${r.error||"unknown"} — video kept, tap Save to retry.`,"bad");
+    cam.awaitingSave=true; showPending(p.cap,p.base,p.ext); return; }
+  if(cam.dirHandle){ await saveBlob(`${p.base}.json`, new Blob([JSON.stringify(p.side,null,2)],{type:"application/json"})); await backupToFolder(); }
+  currentExam.captures.push(p.cap); renderCaptures();
+  setStatus(`✔ Saved (${r.method}): ${p.base}.${p.ext}`,"ok");
+  cam.pending=null; cam.awaitingSave=false; $("pending").classList.add("hidden");
+}
+$("pendSave").onclick=()=>commitPending();
+$("pendDiscard").onclick=()=>{ cam.pending=null; cam.awaitingSave=false; $("pending").classList.add("hidden"); setStatus("Clip discarded.","warn"); };
+
+async function verifyPerm(h){ const o={mode:"readwrite"};
+  if((await h.queryPermission(o))==="granted") return true;
+  if((await h.requestPermission(o))==="granted") return true; return false; }
+async function saveBlob(name,blob){
+  if(cam.dirHandle){ try{ if(!(await verifyPerm(cam.dirHandle))) throw new Error("folder permission denied");
+      const fh=await cam.dirHandle.getFileHandle(name,{create:true}); const w=await fh.createWritable();
+      await w.write(blob); await w.close(); return {ok:true,method:"folder"}; }
+    catch(e){ return await shareOrDownload(name,blob); } }
+  return await shareOrDownload(name,blob);
+}
+async function shareOrDownload(name,blob){
+  try{ const file=new File([blob],name,{type:blob.type});
+    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:name}); return {ok:true,method:"share"}; } }
+  catch(e){ if(e && e.name==="AbortError") return {ok:false,error:"save cancelled"}; }
+  try{ download(name,blob); return {ok:true,method:"download"}; }catch(e){ return {ok:false,error:e.message}; }
+}
+async function backupToFolder(){ if(!cam.dirHandle) return;
+  try{ const fh=await cam.dirHandle.getFileHandle("study_backup.json",{create:true});
+    const w=await fh.createWritable(); await w.write(new Blob([JSON.stringify(db,null,2)])); await w.close(); }catch(e){} }
+function updateSaveLoc(){ const el=$("saveLoc"); if(!el) return;
+  if(cam.dirHandle) el.innerHTML='Saving to: <span class="ok">chosen folder ✓</span> (auto + study_backup.json)';
+  else if(isPhone) el.innerHTML='Saving to: <span class="warn">Files</span> — after each clip tap “Save video” → Save to Files';
+  else el.innerHTML='Saving to: <span class="warn">Downloads</span> — click “Choose folder” for auto-save + backup'; }
+
+function doFlash(){ flash.style.transition="none"; flash.style.opacity="1";
+  requestAnimationFrame(()=>{ flash.style.transition="opacity .25s"; flash.style.opacity="0"; }); }
+let ac; function beep(){ try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+  const o=ac.createOscillator(),g=ac.createGain(); o.frequency.value=880; o.connect(g); g.connect(ac.destination);
+  g.gain.setValueAtTime(.001,ac.currentTime); g.gain.exponentialRampToValueAtTime(.2,ac.currentTime+.01);
+  g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.15); o.start(); o.stop(ac.currentTime+.16);}catch(e){} }
+
+/* ============ START ============ */
+(async()=>{
+  if(db.participants.length===0){                     // auto-load seed participants if empty (new device)
+    try{ const s=await (await fetch("seed.json",{cache:"no-store"})).json();
+      if(s&&Array.isArray(s.participants)&&s.participants.length){ db.participants=s.participants; persist(); }
+    }catch(e){}
+  }
+  renderParticipants(); show("view-list");
+})();
+</script>
+</body>
+</html>
