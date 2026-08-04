@@ -226,6 +226,10 @@
         <button id="impBtn" class="ghost">Import JSON (restore/merge)</button>
         <input id="impFile" type="file" accept="application/json" class="hidden">
       </div>
+      <div class="rowline" style="margin-top:8px">
+        <button id="replBtn" class="ghost">Replace all data (correction)</button>
+        <input id="replFile" type="file" accept="application/json" class="hidden">
+      </div>
       <div id="expStats" class="mut" style="margin-top:10px"></div>
     </div>
   </section>
@@ -471,6 +475,15 @@ $("impFile").onchange=async e=>{ const f=e.target.files[0]; if(!f)return;
     persist(); $("expStats").textContent="Imported. "+statsText();
     alert(`Import OK: +${added} participants, +${mergedEx} exams merged.`);
   }catch(err){ alert("Import failed: "+err.message); } };
+$("replBtn").onclick=()=>$("replFile").click();
+$("replFile").onchange=async e=>{ const f=e.target.files[0]; if(!f){return;}
+  try{ const data=JSON.parse(await f.text());
+    if(!data.participants) throw new Error("not a study export");
+    if(!confirm("REPLACE all data with this file? A backup of current data downloads first.")){ e.target.value=""; return; }
+    download("iopstudy_pre-replace_backup_"+stamp()+".json", new Blob([JSON.stringify(db,null,2)],{type:"application/json"}));
+    db={participants:data.participants}; persist(); renderParticipants();
+    alert("Replaced. Now "+statsText());
+  }catch(err){ alert("Replace failed: "+err.message); } e.target.value=""; };
 function toCSV(){
   const cols=["participant_code","ipd_mm","age","sex","exam_id","exam_datetime","exam_saved_at","condition","min_from_prov",
     "hr","bp_sys","bp_dia","ppg_ref","light","capture_id","video_file","capture_started_at","camera","width","height","fps",
